@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Commerce AI Assistant</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="chat-shell">
+    <!-- Header -->
+    <header class="chat-header">
+      <div class="brand">
+        <div class="avatar bot-avatar">AI</div>
+        <div class="brand-info">
+          <h1>ShopSense Assistant</h1>
+          <p class="status"><span class="dot"></span> Online &bull; Product &amp; Sensor Advisor</p>
+        </div>
+      </div>
+      <button type="button" id="clear-btn" class="clear-btn" title="Clear conversation">Clear</button>
+    </header>
+
+    <!-- Quick Prompt Chips -->
+    <div class="suggestions" id="suggestions">
+      <button type="button" class="chip" data-prompt="Recommend low-budget air and temperature sensors">
+        Low-budget temperature sensors
+      </button>
+      <button type="button" class="chip" data-prompt="Best ESP32 development board for beginners">
+        Best ESP32 board
+      </button>
+      <button type="button" class="chip" data-prompt="Top rated budget smartwatches under 3000">
+        Budget smartwatches
+      </button>
+    </div>
+
+    <!-- Messages Area -->
+    <main class="chat-messages" id="chat-messages">
+      <div class="message bot-message">
+        <div class="msg-avatar">AI</div>
+        <div class="msg-content">
+          <div class="bubble">
+            Hi! Ask me about products, specs, comparisons, or budget recommendations and I’ll search the catalog for you.
+          </div>
+          <span class="timestamp" id="welcome-time"></span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Input Bar -->
+    <form class="chat-input-area" id="chat-form">
+      <input
+        type="text"
+        id="user-input"
+        name="msg"
+        placeholder="Ask about a product, price, or feature..."
+        autocomplete="off"
+        required
+      />
+      <button type="submit" id="send-btn" aria-label="Send message">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"></line>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+        </svg>
+      </button>
+    </form>
+  </div>
+
+  <script>
+    const chatForm = document.getElementById("chat-form");
+    const userInput = document.getElementById("user-input");
+    const chatMessages = document.getElementById("chat-messages");
+    const sendBtn = document.getElementById("send-btn");
+    const clearBtn = document.getElementById("clear-btn");
+
+    function getTime() {
+      return new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    document.getElementById("welcome-time").textContent = getTime();
+
+    function scrollToBottom() {
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    function escapeHTML(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    function appendMessage(text, sender) {
+      const wrapper = document.createElement("div");
+      wrapper.className = `message ${sender}-message`;
+
+      const formattedText = escapeHTML(text).replace(/\n/g, "<br>");
+
+      wrapper.innerHTML =
+        sender === "user"
+          ? `
+            <div class="msg-content">
+              <div class="bubble">${formattedText}</div>
+              <span class="timestamp">${getTime()}</span>
+            </div>
+            <div class="msg-avatar user-avatar">You</div>
+          `
+          : `
+            <div class="msg-avatar">AI</div>
+            <div class="msg-content">
+              <div class="bubble">${formattedText}</div>
+              <span class="timestamp">${getTime()}</span>
+            </div>
+          `;
+
+      chatMessages.appendChild(wrapper);
+      scrollToBottom();
+    }
+
+    function showTypingIndicator() {
+      const typing = document.createElement("div");
+      typing.className = "message bot-message";
+      typing.id = "typing-indicator";
+      typing.innerHTML = `
+        <div class="msg-avatar">AI</div>
+        <div class="msg-content">
+          <div class="bubble typing-bubble">
+            <span></span><span></span><span></span>
+          </div>
+        </div>
+      `;
+      chatMessages.appendChild(typing);
+      scrollToBottom();
+    }
+
+    function removeTypingIndicator() {
+      const el = document.getElementById("typing-indicator");
+      if (el) el.remove();
+    }
+
+    async function sendMessage(rawText) {
+      const text = rawText.trim();
+      if (!text) return;
+
+      appendMessage(text, "user");
+      userInput.value = "";
+      userInput.disabled = true;
+      sendBtn.disabled = true;
+      showTypingIndicator();
+
+      try {
+        const formData = new URLSearchParams();
+        formData.append("msg", text);
+
+        const response = await fetch("/get", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: formData.toString(),
+        });
+
+        if (!response.ok) {
+          throw new Error(`Server error: ${response.status}`);
+        }
+
+        const reply = await response.text();
+        removeTypingIndicator();
+        appendMessage(reply, "bot");
+      } catch (err) {
+        removeTypingIndicator();
+        appendMessage("Sorry, something went wrong while fetching a response. Please try again.", "bot");
+        console.error(err);
+      } finally {
+        userInput.disabled = false;
+        sendBtn.disabled = false;
+        userInput.focus();
+      }
+    }
+
+    chatForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      sendMessage(userInput.value);
+    });
+
+    document.querySelectorAll(".chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        sendMessage(chip.dataset.prompt);
+      });
+    });
+
+    clearBtn.addEventListener("click", () => {
+      chatMessages.innerHTML = `
+        <div class="message bot-message">
+          <div class="msg-avatar">AI</div>
+          <div class="msg-content">
+            <div class="bubble">Chat cleared. What product would you like to look up next?</div>
+            <span class="timestamp">${getTime()}</span>
+          </div>
+        </div>
+      `;
+    });
+  </script>
+</body>
+</html>

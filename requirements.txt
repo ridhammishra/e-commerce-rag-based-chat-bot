@@ -1,0 +1,12 @@
+langchain
+langchain-classic
+langchain-openai
+langchain-astradb
+pypdf
+langchain_sarvam
+langchain_sarvam
+python-dotenv
+flask
+pandas
+-e .
+
